@@ -286,7 +286,7 @@ router.put('/:id/assign', ZARZADZA_WARSZTATEM, async (req, res) => {
     // Osobie oznaczonej jako "na urlopie" (patrz PUT /api/users/:id/urlop) nie
     // mozna przydzielic nowej roboty - ani z zakladki "Do przydzielenia", ani
     // przez przeciagniecie/zmiane mechanika na Tablicy mechanikow.
-    const mech = await pool.query('SELECT na_urlopie AS "NaUrlopie" FROM users WHERE id = $1', [mechanikId]);
+    const mech = await pool.query('SELECT na_urlopie AS "NaUrlopie" FROM users WHERE id = $1 AND aktywny = TRUE', [mechanikId]);
     if (mech.rows.length === 0) {
       return res.status(404).json({ error: 'Nie znaleziono mechanika.' });
     }

@@ -23,6 +23,7 @@ async function pobierzPrzypisania(pool) {
            u.na_urlopie AS "NaUrlopie"
     FROM dalsze_kroki_przypisania dkp
     JOIN users u ON u.id = dkp.user_id
+    WHERE u.aktywny = TRUE
     ORDER BY dkp.typ, u.full_name
   `);
   return wynik.rows;
@@ -230,7 +231,7 @@ router.get('/powiadomienia', TYLKO_SUPERADMIN, async (req, res) => {
         CASE WHEN p.id IS NULL THEN false ELSE true END AS "Aktywny"
       FROM users u
       LEFT JOIN powiadomienia_odbiorcy p ON p.user_id = u.id
-      WHERE u.role IN ('szef','kierownik')
+      WHERE u.role IN ('szef','kierownik') AND u.aktywny = TRUE
       ORDER BY u.full_name
     `);
     res.json(result.rows);

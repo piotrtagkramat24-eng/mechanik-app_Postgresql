@@ -102,7 +102,7 @@ router.post('/login', limiterLogowaniaPoIp, async (req, res) => {
 
   try {
     const result = await pool.query(
-      `SELECT id, username, password, full_name, role
+      `SELECT id, username, password, full_name, role, aktywny
        FROM users WHERE username = $1`,
       [username]
     );
@@ -120,6 +120,11 @@ router.post('/login', limiterLogowaniaPoIp, async (req, res) => {
 
     if (!haslaZgodne) {
       return res.status(401).json({ error: 'Nieprawidłowy login lub hasło.' });
+    }
+
+    // Dopiero po sprawdzeniu hasla - obcy nie dowie sie, ze konto istnieje.
+    if (!user.aktywny) {
+      return res.status(401).json({ error: 'To konto zostało zdezaktywowane.' });
     }
 
     wyczyscProbyLoginu(username);

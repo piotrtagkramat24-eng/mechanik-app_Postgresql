@@ -50,14 +50,15 @@ async function pobierzOdbiorcowPowiadomien(pool) {
   const odbRes = await pool
     .query(
       `SELECT u.email AS "Email", u.full_name AS "FullName" FROM powiadomienia_odbiorcy p
-       JOIN users u ON u.id = p.user_id`
+       JOIN users u ON u.id = p.user_id
+       WHERE u.aktywny = TRUE`
     )
     .catch(() => ({ rows: [] }));
 
   let odbiorcy = odbRes.rows || [];
   if (odbiorcy.length === 0) {
     const domyslni = await pool
-      .query(`SELECT email AS "Email", full_name AS "FullName" FROM users WHERE role IN ('szef','kierownik')`)
+      .query(`SELECT email AS "Email", full_name AS "FullName" FROM users WHERE role IN ('szef','kierownik') AND aktywny = TRUE`)
       .catch(() => ({ rows: [] }));
     odbiorcy = domyslni.rows || [];
   }

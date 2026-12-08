@@ -68,6 +68,11 @@ CREATE TABLE IF NOT EXISTS users (
 -- do wielokrotnego uruchamiania.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS na_urlopie BOOLEAN NOT NULL DEFAULT FALSE;
 
+-- MIGRACJA (v22): dezaktywacja kont (np. gdy ktos przestaje pracowac).
+-- Konto nieaktywne nie moze sie zalogowac i znika z list wyboru, ale zostaje
+-- w bazie, wiec historia zlecen i raporty sa bez zmian.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS aktywny BOOLEAN NOT NULL DEFAULT TRUE;
+
 -- ============================================================
 -- 2. TABELA: cars (samochody i naczepy przyjete do warsztatu)
 -- ============================================================

@@ -55,6 +55,9 @@ export const api = {
     request(`/users/${id}/password`, { method: 'PUT', body: JSON.stringify({ newPassword }) }),
 
   getUsers: (role) => request('/users' + (role ? `?role=${role}` : '')),
+  getWszyscyUsers: () => request('/users?wszyscy=1'),
+  setUserAktywny: (id, aktywny) =>
+    request(`/users/${id}/aktywny`, { method: 'PUT', body: JSON.stringify({ aktywny }) }),
   getAktywneSesje: () => request('/users/active-sessions'),
   getCars: () => request('/cars'),
   postCar: (data) => request('/cars', { method: 'POST', body: JSON.stringify(data) }),

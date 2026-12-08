@@ -30,18 +30,22 @@ router.get('/active-sessions', requireRole('superadmin'), (req, res) => {
 // ustawienia) - mechanik/pracownik_gospodarczy nigdy jej nie wywoluja z UI.
 router.get('/', requireRole('szef', 'kierownik', 'superadmin', 'administrator'), async (req, res) => {
   const { role } = req.query;
+  // Domyslnie tylko aktywne konta; ?wszyscy=1 (panel Ustawienia) zwraca tez wylaczone.
+  const wszyscy = req.query.wszyscy === '1';
 
   try {
     let query = `SELECT id AS "Id", username AS "Username", full_name AS "FullName",
                         role AS "Role", email AS "Email",
                         wykonuje_dodatkowe_prace AS "WykonujeDodatkowePrace",
                         na_urlopie AS "NaUrlopie",
+                        aktywny AS "Aktywny",
                         godz_tydz_od AS "GodzTydzOd", godz_tydz_do AS "GodzTydzDo",
                         godz_tydz_przerwa_od AS "GodzTydzPrzerwaOd", godz_tydz_przerwa_min AS "GodzTydzPrzerwaMin",
                         godz_sob_od AS "GodzSobOd", godz_sob_do AS "GodzSobDo",
                         godz_sob_przerwa_od AS "GodzSobPrzerwaOd", godz_sob_przerwa_min AS "GodzSobPrzerwaMin"
                  FROM users`;
     const params = [];
+    const warunki = wszyscy ? [] : ['aktywny = TRUE'];
 
     if (role) {
       const roleList = String(role)
@@ -51,9 +55,10 @@ router.get('/', requireRole('szef', 'kierownik', 'superadmin', 'administrator'),
 
       if (roleList.length > 0) {
         params.push(roleList);
-        query += ` WHERE role = ANY($1)`;
+        warunki.push('role = ANY($1)');
       }
     }
+    if (warunki.length > 0) query += ' WHERE ' + warunki.join(' AND ');
     query += ' ORDER BY full_name';
 
     const result = await pool.query(query, params);
@@ -156,6 +161,48 @@ router.put('/:id/urlop', requireRole('superadmin', 'szef'), async (req, res) => 
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Błąd serwera podczas zapisywania statusu urlopu.' });
+  }
+});
+
+// PUT /api/users/:id/aktywny - superadmin dezaktywuje konto (osoba przestaje
+// pracowac) albo przywraca je. Nic nie jest kasowane - historia zostaje.
+router.put('/:id/aktywny', requireRole('superadmin'), async (req, res) => {
+  const aktywny = !!req.body.aktywny;
+  const id = Number(req.params.id);
+
+  if (!aktywny && id === req.user.id) {
+    return res.status(400).json({ error: 'Nie możesz dezaktywować własnego konta.' });
+  }
+
+  try {
+    // Niedokonczona praca wylaczonej osoby zniknelaby z tablicy - blokujemy.
+    if (!aktywny) {
+      const otwarte = await pool.query(
+        `SELECT
+           (SELECT COUNT(*) FROM jobs
+             WHERE mechanik_id = $1 AND status IN ('przydzielone', 'rozpoczete'))::int AS "Roboty",
+           (SELECT COUNT(*) FROM zadania_po_naprawie
+             WHERE user_id = $1 AND wykonano = FALSE)::int AS "PoNaprawie",
+           (SELECT COUNT(*) FROM gospodarcze_zadania
+             WHERE pracownik_id = $1 AND aktywny = TRUE AND status = 'aktywne')::int AS "Gospodarcze"`,
+        [id]
+      );
+      const { Roboty, PoNaprawie, Gospodarcze } = otwarte.rows[0];
+      if (Roboty + PoNaprawie + Gospodarcze > 0) {
+        return res.status(400).json({
+          error: `Najpierw zakończ lub przepisz prace tej osoby (roboty: ${Roboty}, zadania po naprawie: ${PoNaprawie}, zadania gospodarcze: ${Gospodarcze}).`,
+        });
+      }
+    }
+
+    const result = await pool.query('UPDATE users SET aktywny = $1 WHERE id = $2', [aktywny, id]);
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'Nie znaleziono użytkownika.' });
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Błąd serwera podczas zmiany statusu konta.' });
   }
 });
 

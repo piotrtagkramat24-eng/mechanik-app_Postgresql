@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Icon from './Icon.jsx';
+import { confirmDialog } from './ConfirmDialog.jsx';
 import { api } from '../api.js';
 import { startPollingWhenVisible } from '../utils/pollWhenVisible.js';
 
@@ -51,7 +52,8 @@ function godzinyDraftZUsera(u) {
 }
 
 export default function UstawieniaPanel() {
-  const [users, setUsers] = useState([]);
+  const [users, setUsers] = useState([]); // tylko aktywne konta
+  const [konta, setKonta] = useState([]); // wszystkie, takze wylaczone
   const [emailDrafts, setEmailDrafts] = useState({});
   const [hasloDrafts, setHasloDrafts] = useState({});
   const [powiadomienia, setPowiadomienia] = useState([]);
@@ -80,11 +82,12 @@ export default function UstawieniaPanel() {
   const refresh = useCallback(async () => {
     try {
       const [wszyscy, powRes, przypRes] = await Promise.all([
-        api.getUsers(),
+        api.getWszyscyUsers(),
         api.getPowiadomieniaOdbiorcy(),
         api.getPrzypisaniaPoNaprawie(),
       ]);
-      setUsers(wszyscy);
+      setKonta(wszyscy);
+      setUsers(wszyscy.filter(u => u.Aktywny));
       setEmailDrafts(Object.fromEntries(wszyscy.map(u => [u.Id, u.Email || ''])));
       setGodzinyDrafts(Object.fromEntries(wszyscy.map(u => [u.Id, godzinyDraftZUsera(u)])));
       setPowiadomienia(powRes.filter(u => u.Aktywny).map(u => u.Id));
@@ -125,6 +128,22 @@ export default function UstawieniaPanel() {
       await api.setUserPassword(userId, nowe);
       setHasloDrafts(d => ({ ...d, [userId]: '' }));
       pokazZapisano('Ustawiono nowe hasło.');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function handleZmienAktywnosc(u) {
+    setError('');
+    if (u.Aktywny && !(await confirmDialog({
+      title: `Dezaktywować konto: ${u.FullName}?`,
+      message: 'Osoba nie będzie mogła się zalogować i zniknie z tablicy mechaników. Historia zleceń zostaje. Konto można później przywrócić.',
+      confirmLabel: 'Dezaktywuj',
+    }))) return;
+    try {
+      await api.setUserAktywny(u.Id, !u.Aktywny);
+      await refresh();
+      pokazZapisano(u.Aktywny ? 'Konto zdezaktywowane.' : 'Konto przywrócone.');
     } catch (err) {
       setError(err.message);
     }
@@ -233,6 +252,28 @@ export default function UstawieniaPanel() {
             ))}
           </div>
         )}
+      </section>
+
+      <section className="panel">
+        <h2>Konta użytkowników</h2>
+        <p className="panel-hint">
+          Gdy ktoś przestaje pracować, dezaktywuj jego konto. Historia zleceń i raporty zostają.
+        </p>
+        <div className="ustawienia-email-list">
+          {konta.map(u => (
+            <div key={u.Id} className="ustawienia-email-row">
+              <span className="ustawienia-email-name">
+                {u.FullName} <span className="ustawienia-rola">({ROLE_LABELS[u.Role] || u.Role})</span>
+              </span>
+              <span>{u.Aktywny ? 'Aktywne' : 'Nieaktywne'}</span>
+              {u.Role !== 'superadmin' && (
+                <button className="btn btn-secondary btn-small" onClick={() => handleZmienAktywnosc(u)}>
+                  {u.Aktywny ? 'Dezaktywuj' : 'Przywróć'}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
       </section>
 
       <section className="panel">

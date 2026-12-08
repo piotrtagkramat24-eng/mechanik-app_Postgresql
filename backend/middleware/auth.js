@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const { pool } = require('../db');
 
 // Sekret do podpisywania tokenow JWT. Powinien byc ustawiony w .env
 // (JWT_SECRET=dlugi-losowy-ciag-znakow). Jesli go brakuje, generujemy losowy
@@ -74,7 +75,7 @@ function pobierzAktywneSesje(oknoMs = 5 * 60 * 1000) {
 
 // Middleware: wymaga poprawnego naglowka "Authorization: Bearer <token>".
 // Po weryfikacji ustawia req.user = { id, username, role, fullName }.
-function requireAuth(req, res, next) {
+async function requireAuth(req, res, next) {
   const naglowek = req.headers.authorization || '';
   const [typ, token] = naglowek.split(' ');
 
@@ -82,14 +83,28 @@ function requireAuth(req, res, next) {
     return res.status(401).json({ error: 'Brak autoryzacji. Zaloguj się ponownie.' });
   }
 
+  let dane;
   try {
-    const dane = jwt.verify(token, pobierzSekret());
-    req.user = dane;
-    zarejestrujAktywnosc(dane);
-    next();
+    dane = jwt.verify(token, pobierzSekret());
   } catch (err) {
     return res.status(401).json({ error: 'Sesja wygasła lub token jest nieprawidłowy. Zaloguj się ponownie.' });
   }
+
+  // Token jest wazny 12h, wiec dezaktywacje konta trzeba sprawdzac w bazie -
+  // inaczej wylaczona osoba pracowalaby dalej do wygasniecia tokenu.
+  try {
+    const wynik = await pool.query('SELECT aktywny FROM users WHERE id = $1', [dane.id]);
+    if (!wynik.rows[0]?.aktywny) {
+      return res.status(401).json({ error: 'To konto zostało zdezaktywowane.' });
+    }
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Błąd serwera podczas sprawdzania konta.' });
+  }
+
+  req.user = dane;
+  zarejestrujAktywnosc(dane);
+  next();
 }
 
 // Middleware fabrykujacy: wymaga, aby req.user.role byla jedna z podanych.
